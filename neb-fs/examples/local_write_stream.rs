@@ -2,7 +2,7 @@ use neb_fs::{VirtualFile, local_file_system};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let file = VirtualFile::open(local_file_system(), "test_stream.txt");
+    let file = VirtualFile::open(local_file_system(), "test_stream.txt".to_string());
     let mut stream = file.as_write_stream().await?;
     stream.append_bytes("test".into()).await?;
     stream.append_bytes("hello".into()).await?;

@@ -5,7 +5,7 @@ const OUTPUT: &'static str = "test-web-read.png";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let file = VirtualFile::open(web_file_system(), LINK);
+    let file = VirtualFile::open(web_file_system(), LINK.to_string());
     let bytes = file.read_bytes().await?;
     std::fs::write(OUTPUT, bytes)?;
     Ok(())

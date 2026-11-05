@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use mutual::{RelaxedMutex, SharedData};
 use tokio::{fs::OpenOptions, io::{AsyncReadExt, AsyncWriteExt}};
 
-use crate::{BinaryFuture, BoolFuture, EmptyFuture, NamesFuture, FileSystem, FileSystemRef, ReadStream, ReadStreamFuture, TextFuture, WriteStream, WriteStreamFuture};
+use crate::{BinaryFuture, BoolFuture, EmptyFuture, FileList, FileListFuture, FileSystem, FileSystemRef, ReadStream, ReadStreamFuture, TextFuture, WriteStream, WriteStreamFuture};
 
 static LOCAL_FILE_SYSTEM_ONCE_LOCK: OnceLock<RelaxedMutex<Box<dyn FileSystem>>> = OnceLock::new();
 
@@ -71,14 +71,22 @@ impl FileSystem for LocalFileSystem {
         })
     }
 
-    fn list_dir(&self, path: String) -> NamesFuture {
+    fn list_dir(&self, path: String) -> FileListFuture {
         Box::pin(async move {
             let mut entries = tokio::fs::read_dir(path).await?;
-            let mut names = vec![];
+            let mut dirs = vec![];
+            let mut files = vec![];
+
             while let Some(entry) = entries.next_entry().await? {
-                names.push(entry.file_name().to_string_lossy().into_owned());
+                let path = entry.path();
+                if path.is_dir() {
+                    dirs.push(entry.file_name().to_string_lossy().into_owned());
+                } else {
+                    files.push(entry.file_name().to_string_lossy().into_owned());
+                }
             }
-            Ok(names)
+
+            Ok(FileList { directories: dirs, files })
         })
     }
 
@@ -138,4 +146,3 @@ impl WriteStream for LocalFileSystemWriteStream {
         })
     }
 }
-

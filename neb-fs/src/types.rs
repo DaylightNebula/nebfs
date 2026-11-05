@@ -26,13 +26,19 @@ pub type TextFuture = Pin<Box<dyn Future<Output = anyhow::Result<String>>>>;
 pub type BoolFuture = Pin<Box<dyn Future<Output = anyhow::Result<bool>>>>;
 
 /// Pinned future returned by operations that list names.
-pub type NamesFuture = Pin<Box<dyn Future<Output = anyhow::Result<Vec<String>>>>>;
+pub type FileListFuture = Pin<Box<dyn Future<Output = anyhow::Result<FileList>>>>;
 
 /// Pinned future returned by operations that open a [`WriteStream`].
 pub type WriteStreamFuture = Pin<Box<dyn Future<Output = anyhow::Result<Box<dyn WriteStream>>>>>;
 
 /// Pinned future returned by operations that open a [`ReadStream`].
 pub type ReadStreamFuture = Pin<Box<dyn Future<Output = anyhow::Result<Box<dyn ReadStream>>>>>;
+
+#[derive(Debug, Clone)]
+pub struct FileList {
+    pub directories: Vec<String>,
+    pub files: Vec<String>
+}
 
 /// A backend for reading and, optionally, writing files by path. Only the
 /// read methods are required; write and streaming methods default to
@@ -41,25 +47,25 @@ pub type ReadStreamFuture = Pin<Box<dyn Future<Output = anyhow::Result<Box<dyn R
 pub trait FileSystem: Send + Sync {
     fn read_bytes(&self, path: String) -> BinaryFuture;
     fn read_text(&self, path: String) -> TextFuture;
-    
+
     #[allow(unused)]
-    fn write_bytes(&self, path: String, bytes: Vec<u8>) -> EmptyFuture { 
-        Box::pin(async move { bail!("Immutable file system") }) 
+    fn write_bytes(&self, path: String, bytes: Vec<u8>) -> EmptyFuture {
+        Box::pin(async move { bail!("Immutable file system") })
     }
 
     #[allow(unused)]
-    fn write_text(&self, path: String, text: String) -> EmptyFuture { 
-        Box::pin(async move { bail!("Immutable file system") }) 
+    fn write_text(&self, path: String, text: String) -> EmptyFuture {
+        Box::pin(async move { bail!("Immutable file system") })
     }
 
     #[allow(unused)]
     fn as_write_stream(&self, path: String) -> WriteStreamFuture {
-        Box::pin(async move { bail!("Write stream not supported") }) 
+        Box::pin(async move { bail!("Write stream not supported") })
     }
-    
+
     #[allow(unused)]
-    fn as_read_stream(&self, path: String) -> ReadStreamFuture { 
-        Box::pin(async move { bail!("Read stream not supported") }) 
+    fn as_read_stream(&self, path: String) -> ReadStreamFuture {
+        Box::pin(async move { bail!("Read stream not supported") })
     }
 
     /// Moves the file or directory at `from` to `to`, replacing a file already there.
@@ -76,7 +82,7 @@ pub trait FileSystem: Send + Sync {
 
     /// Names of the entries in the directory `path`.
     #[allow(unused)]
-    fn list_dir(&self, path: String) -> NamesFuture {
+    fn list_dir(&self, path: String) -> FileListFuture {
         Box::pin(async move { bail!("Directory listing not supported") })
     }
 
@@ -119,11 +125,11 @@ impl FileSystem for FileSystemRef {
         self.0.read_text(path)
     }
 
-    fn write_bytes(&self, path: String, bytes: Vec<u8>) -> EmptyFuture { 
+    fn write_bytes(&self, path: String, bytes: Vec<u8>) -> EmptyFuture {
         self.0.write_bytes(path, bytes)
     }
 
-    fn write_text(&self, path: String, text: String) -> EmptyFuture { 
+    fn write_text(&self, path: String, text: String) -> EmptyFuture {
         self.0.write_text(path, text)
     }
 
@@ -131,7 +137,7 @@ impl FileSystem for FileSystemRef {
         self.0.as_write_stream(path)
     }
 
-    fn as_read_stream(&self, path: String) -> ReadStreamFuture { 
+    fn as_read_stream(&self, path: String) -> ReadStreamFuture {
         self.0.as_read_stream(path)
     }
 
@@ -143,7 +149,7 @@ impl FileSystem for FileSystemRef {
         self.0.create_dir_all(path)
     }
 
-    fn list_dir(&self, path: String) -> NamesFuture {
+    fn list_dir(&self, path: String) -> FileListFuture {
         self.0.list_dir(path)
     }
 

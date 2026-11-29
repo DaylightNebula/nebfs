@@ -121,6 +121,20 @@ More examples live in [`neb-fs/examples/`](neb-fs/examples): reading
 `readText`, `writeBytes` and `writeText` returning promises. Streaming is not
 exposed.
 
+`FileSystemRef` also exposes `rename(from, to)`, `createDirAll(path)`,
+`listDir(path)` (resolves to `{ directories, files }`, entry names only) and
+`exists(path)`, and `VirtualFile` exposes `rename(to)` and `exists()`. Only the
+Node backend implements these so far; on the browser backend they reject.
+
+```ts
+import { node_file_system } from "./neb-fs/pkg-node/neb_fs.js";
+
+const { files } = await node_file_system().listDir("notes");
+if (await node_file_system().exists("notes/todo.txt")) {
+    await node_file_system().rename("notes/todo.txt", "notes/done.txt");
+}
+```
+
 The Node backend imports `node:fs/promises`, which a browser cannot resolve, so
 it sits behind the `node` feature and each target gets its own package:
 

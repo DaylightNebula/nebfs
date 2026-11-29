@@ -183,6 +183,76 @@ impl FileSystemRef {
     pub fn js_write_text(&self, path: String, text: String) -> js_sys::Promise {
         promise(FileSystem::write_text(self, path, text), |_| wasm_bindgen::JsValue::UNDEFINED)
     }
+
+    /// Moves the file or directory at `from` to `to`, replacing a file already there.
+    ///
+    /// # Parameters
+    /// * from: Path of the entry to move.
+    /// * to: Path to move it to.
+    ///
+    /// # Errors
+    /// The returned promise rejects if the backend cannot rename, or does not support renaming.
+    #[wasm_bindgen(js_name = rename)]
+    pub fn js_rename(&self, from: String, to: String) -> js_sys::Promise {
+        promise(FileSystem::rename(self, from, to), |_| wasm_bindgen::JsValue::UNDEFINED)
+    }
+
+    /// Makes the directory `path` and any missing parents.
+    ///
+    /// # Parameters
+    /// * path: Directory to create.
+    ///
+    /// # Errors
+    /// The returned promise rejects if the directory cannot be made, or the backend does not
+    /// support directories.
+    #[wasm_bindgen(js_name = createDirAll)]
+    pub fn js_create_dir_all(&self, path: String) -> js_sys::Promise {
+        promise(FileSystem::create_dir_all(self, path), |_| wasm_bindgen::JsValue::UNDEFINED)
+    }
+
+    /// Lists the directory `path`.  The promise resolves to
+    /// `{ directories: string[], files: string[] }` holding entry names, not full paths.
+    ///
+    /// # Parameters
+    /// * path: Directory to list.
+    ///
+    /// # Errors
+    /// The returned promise rejects if the directory cannot be read, or the backend does not
+    /// support listing.
+    #[wasm_bindgen(js_name = listDir)]
+    pub fn js_list_dir(&self, path: String) -> js_sys::Promise {
+        promise(FileSystem::list_dir(self, path), |list| {
+            let directories: js_sys::Array = list
+                .directories
+                .iter()
+                .map(wasm_bindgen::JsValue::from)
+                .collect();
+            let files: js_sys::Array = list
+                .files
+                .iter()
+                .map(wasm_bindgen::JsValue::from)
+                .collect();
+
+            // setting a plain string key on a fresh object cannot fail, so the results are ignored
+            let object = js_sys::Object::new();
+            let _ = js_sys::Reflect::set(&object, &"directories".into(), &directories);
+            let _ = js_sys::Reflect::set(&object, &"files".into(), &files);
+            object.into()
+        })
+    }
+
+    /// Checks whether a file or directory is at `path`.  The promise resolves to a boolean.
+    ///
+    /// # Parameters
+    /// * path: Path to check.
+    ///
+    /// # Errors
+    /// The returned promise rejects if the check itself fails (for example, permission denied),
+    /// or the backend does not support it.
+    #[wasm_bindgen(js_name = exists)]
+    pub fn js_exists(&self, path: String) -> js_sys::Promise {
+        promise(FileSystem::exists(self, path), wasm_bindgen::JsValue::from)
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

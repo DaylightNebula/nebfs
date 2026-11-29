@@ -85,4 +85,25 @@ impl VirtualFile {
     pub fn js_write_text(&self, text: String) -> js_sys::Promise {
         crate::promise(self.file_system.write_text(self.path.clone(), text), |_| wasm_bindgen::JsValue::UNDEFINED)
     }
+
+    /// Moves the file to `to`, replacing a file already there.  The handle keeps its old path.
+    ///
+    /// # Parameters
+    /// * to: Path to move the file to.
+    ///
+    /// # Errors
+    /// The returned promise rejects if the backend cannot rename, or does not support renaming.
+    #[wasm_bindgen::prelude::wasm_bindgen(js_name = rename)]
+    pub fn js_rename(&self, to: String) -> js_sys::Promise {
+        crate::promise(self.file_system.rename(self.path.clone(), to), |_| wasm_bindgen::JsValue::UNDEFINED)
+    }
+
+    /// Checks whether the file exists.  The promise resolves to a boolean.
+    ///
+    /// # Errors
+    /// The returned promise rejects if the check itself fails, or the backend does not support it.
+    #[wasm_bindgen::prelude::wasm_bindgen(js_name = exists)]
+    pub fn js_exists(&self) -> js_sys::Promise {
+        crate::promise(self.file_system.exists(self.path.clone()), wasm_bindgen::JsValue::from)
+    }
 }

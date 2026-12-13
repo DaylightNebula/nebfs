@@ -1,4 +1,4 @@
-use std::any::Any;
+use std::{any::Any, range::Range};
 
 use async_trait::async_trait;
 use bitflags::bitflags;
@@ -51,10 +51,11 @@ pub trait VirtualFileBackend: Send + Sync {
     async fn metadata(&self, params: &Params, v_file: &VirtualFile) -> anyhow::Result<VirtualFileMetadata>;
 
     /// Reads the bytes of a file.  Returns an error if the file does not exist or for any reason the
-    /// read could not complete.
+    /// read could not complete.  When `range` is given, only the bytes from `range.start` up to
+    /// `range.end` are returned, cut short if the file ends first.
     ///
     /// Required capabilities: Readable
-    async fn read(&self, params: &Params, v_file: &VirtualFile) -> anyhow::Result<Vec<u8>>;
+    async fn read(&self, params: &Params, v_file: &VirtualFile, range: Option<Range<usize>>) -> anyhow::Result<Vec<u8>>;
 
     /// Write to a file.  Returns an error if for whatever reason, the write could not complete.
     /// Method for writing determined by the `WriteMode`.  Some write modes may not work on some

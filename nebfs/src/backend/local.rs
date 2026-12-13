@@ -1,8 +1,8 @@
-use std::{os::windows::fs::MetadataExt, path::{Path, PathBuf}};
+use std::{io::SeekFrom, os::windows::fs::MetadataExt, path::{Path, PathBuf}, range::Range};
 
 use anyhow::Context;
 use async_trait::async_trait;
-use tokio::{fs, io::AsyncWriteExt};
+use tokio::{fs, io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt}};
 
 use crate::{BackendCapabilities, Params, VirtualFile, VirtualFileBackend, VirtualFileMetadata, VirtualFilePathElement, VirtualReader, VirtualWriter, WriteMode};
 
@@ -93,10 +93,43 @@ impl VirtualFileBackend for LocalFileBackend {
     async fn read(
         &self,
         _params: &Params,
-        v_file: &VirtualFile
+        v_file: &VirtualFile,
+        range: Option<Range<usize>>
     ) -> anyhow::Result<Vec<u8>> {
         let path = self.resolve_path(v_file);
-        let content = tokio::fs::read(path).await.context("Failed to read file")?;
+
+        // without a range the whole file is read in one call
+        let Some(range) = range else {
+            return fs::read(&path)
+                .await
+                .with_context(|| format!("Failed to read {path:?}"));
+        };
+
+        // validate range
+        anyhow::ensure!(
+            range.start <= range.end,
+            "Invalid range {}..{} when reading {path:?}",
+            range.start,
+            range.end
+        );
+
+        // seek to the start of the range
+        let mut file = fs::File::open(&path)
+            .await
+            .with_context(|| format!("Failed to open {path:?} for reading"))?;
+        file
+            .seek(SeekFrom::Start(range.start as u64))
+            .await
+            .with_context(|| format!("Failed to seek to {} in {path:?}", range.start))?;
+
+        // read until the end of the range, stopping early if the file ends first
+        let mut content = Vec::new();
+        file
+            .take((range.end - range.start) as u64)
+            .read_to_end(&mut content)
+            .await
+            .with_context(|| format!("Failed to read {path:?}"))?;
+
         Ok(content)
     }
 

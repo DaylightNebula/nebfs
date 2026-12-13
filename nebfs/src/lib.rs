@@ -9,8 +9,7 @@ pub use backend::*;
 pub use file::*;
 
 lazy_static! {
-    static ref backends: DashMap<&'static str, Box<dyn VirtualFileBackend>>
-        = DashMap::default();
+    static ref backends: DashMap<&'static str, Box<dyn VirtualFileBackend>> = default_backends();
 }
 
 pub struct NebFs;
@@ -48,4 +47,14 @@ impl NebFs {
         let result = func(backend).await;
         Ok(result)
     }
+}
+
+fn default_backends() -> DashMap<&'static str, Box<dyn VirtualFileBackend>> {
+    let map = DashMap::<&'static str, Box<dyn VirtualFileBackend>>::default();
+
+    if let Ok(local) = LocalFileBackend::new() {
+        map.insert(local.path_name(), Box::new(local));
+    }
+
+    return map;
 }

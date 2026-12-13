@@ -6,8 +6,10 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::{VirtualFile, VirtualFileMetadata};
 
+pub mod http;
 pub mod local;
 
+pub use http::*;
 pub use local::*;
 
 pub type Params = Vec<String>;
@@ -39,7 +41,7 @@ pub trait VirtualFileBackend: Send + Sync {
     fn path_name(&self) -> &'static str;
 
     /// The human readable display name of the backend.
-    fn display_name(&self) -> &'static str;
+    fn display_name(&self) -> String;
 
     /// Returns the bitmask capabitilies of this backend.
     fn capabilities(&self) -> BackendCapabilities;

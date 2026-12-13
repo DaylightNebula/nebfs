@@ -74,7 +74,7 @@ impl LocalFileBackend {
 impl VirtualFileBackend for LocalFileBackend {
     fn as_any(&self) ->  &dyn std::any::Any { self }
     fn path_name(&self) ->  &'static str { "local" }
-    fn display_name(&self) ->  &'static str { "Local Files" }
+    fn display_name(&self) ->  String { "Local Files".to_string() }
     fn capabilities(&self) -> BackendCapabilities { BackendCapabilities::all() }
 
     async fn metadata(

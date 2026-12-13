@@ -7,6 +7,7 @@ pub mod file;
 
 pub use backend::*;
 pub use file::*;
+use reqwest::header::HeaderMap;
 
 lazy_static! {
     static ref backends: DashMap<&'static str, Box<dyn VirtualFileBackend>> = default_backends();
@@ -72,6 +73,11 @@ fn default_backends() -> DashMap<&'static str, Box<dyn VirtualFileBackend>> {
 
     if let Ok(local) = LocalFileBackend::new() {
         map.insert(local.path_name(), Box::new(local));
+    }
+
+    if let Ok(http) = HttpBackend::new("http", HeaderMap::default()) {
+        map.insert("http", Box::new(http.clone()));
+        map.insert("https", Box::new(http));
     }
 
     return map;

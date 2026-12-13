@@ -35,6 +35,14 @@ impl CachedFile {
 
 #[async_trait]
 impl File for CachedFile {
+
+    fn parent(&self) -> anyhow::Result<Self> {
+        Ok(Self {
+            cache_folder: self.cache_folder().clone(),
+            parent_file: self.parent_file.parent()?
+        })
+    }
+
     fn append(&mut self, element: PathElement) {
         self.parent_file.append(element);
     }

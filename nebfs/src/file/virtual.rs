@@ -24,6 +24,12 @@ pub struct VirtualFile {
 
 #[async_trait]
 impl File for VirtualFile {
+    fn parent(&self) -> anyhow::Result<Self> {
+        let mut elements = self.path_elements().clone();
+        elements.pop_back();
+        Ok(Self::new(self.backend().clone(), self.backend_args().clone(), elements))
+    }
+
     fn append(&mut self, element: PathElement) {
         self.path_elements.push_back(element);
     }

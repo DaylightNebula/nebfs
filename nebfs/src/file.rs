@@ -39,6 +39,10 @@ pub enum PathElement {
 /// and used with any file implementation such as `VirtualFile`.
 #[async_trait]
 pub trait File: Send + Sync + Sized {
+
+    /// Get the parent folder of this file.
+    fn parent(&self) -> anyhow::Result<Self>;
+
     /// Append a path element to the end of this files path.  Adds to the end
     /// of the `path_elements` list.
     fn append(&mut self, element: PathElement);

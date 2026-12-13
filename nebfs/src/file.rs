@@ -3,11 +3,14 @@ use std::{range::Range, time::SystemTime};
 use async_trait::async_trait;
 use derive_more::Constructor;
 use getset::{CopyGetters};
+use mutual::mapref::one::Ref;
 
-use crate::{BackendCapabilities, VirtualReader, VirtualWriter, WriteMode};
+use crate::{BackendCapabilities, VirtualFileBackend, Reader, Writer, WriteMode};
 
+pub mod cached;
 pub mod r#virtual;
 
+pub use cached::*;
 pub use r#virtual::*;
 
 /// The general metadata of a file.  Defines if a file is a file or a
@@ -36,6 +39,17 @@ pub enum PathElement {
 /// and used with any file implementation such as `VirtualFile`.
 #[async_trait]
 pub trait File: Send + Sync + Sized {
+    /// Append a path element to the end of this files path.  Adds to the end
+    /// of the `path_elements` list.
+    fn append(&mut self, element: PathElement);
+
+    /// Extend the path elements of this file with an iterator.  Adds to the
+    /// end of the `path_elements` list.
+    fn extend(&mut self, iter: impl Iterator<Item = PathElement>);
+
+    /// Looks up the registered backend this file belongs to.
+    fn backend_ref(&self) -> anyhow::Result<Ref<'static, &'static str, Box<dyn VirtualFileBackend>>>;
+
     /// Returns the bitmask capabitilies of this files backend.
     fn backend_capabilities(&self) -> anyhow::Result<BackendCapabilities>;
 
@@ -128,7 +142,7 @@ pub trait File: Send + Sync + Sized {
     /// an error if the file does not exist or could not be opened.
     ///
     /// Required capabilities: Readable and Streamable
-    async fn read_stream(&self) -> anyhow::Result<VirtualReader>;
+    async fn read_stream(&self) -> anyhow::Result<Reader>;
 
     /// Opens a stream that writes to this file following `write_mode`.  The write is only complete
     /// once the caller calls `shutdown().await` on the returned writer.
@@ -137,5 +151,5 @@ pub trait File: Send + Sync + Sized {
     async fn write_stream(
         &self,
         write_mode: WriteMode
-    ) -> anyhow::Result<VirtualWriter>;
+    ) -> anyhow::Result<Writer>;
 }

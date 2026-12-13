@@ -13,8 +13,8 @@ pub use http::*;
 pub use local::*;
 
 pub type Params = LinkedList<String>;
-pub type VirtualReader = Box<dyn AsyncRead + Send + Unpin>;
-pub type VirtualWriter = Box<dyn AsyncWrite + Send + Unpin>;
+pub type Reader = Box<dyn AsyncRead + Send + Unpin>;
+pub type Writer = Box<dyn AsyncWrite + Send + Unpin>;
 
 bitflags! {
     pub struct BackendCapabilities: u32 {
@@ -115,11 +115,11 @@ pub trait VirtualFileBackend: Send + Sync {
     /// an error if the file does not exist or could not be opened.
     ///
     /// Required capabilities: Readable and Streamable
-    async fn read_stream(&self, params: &Params, v_file: &VirtualFile) -> anyhow::Result<VirtualReader>;
+    async fn read_stream(&self, params: &Params, v_file: &VirtualFile) -> anyhow::Result<Reader>;
 
     /// Opens a stream that writes to a file following `write_mode`.  The write is only complete
     /// once the caller calls `shutdown().await` on the returned writer.
     ///
     /// Required capabilities: Writable and Streamable
-    async fn write_stream(&self, params: &Params, v_file: &VirtualFile, write_mode: WriteMode) -> anyhow::Result<VirtualWriter>;
+    async fn write_stream(&self, params: &Params, v_file: &VirtualFile, write_mode: WriteMode) -> anyhow::Result<Writer>;
 }

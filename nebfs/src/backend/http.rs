@@ -8,7 +8,7 @@ pub use reqwest::*;
 use reqwest::header::{CONTENT_LENGTH, LAST_MODIFIED, RANGE};
 use tokio::io::{AsyncRead, ReadBuf};
 
-use crate::{BackendCapabilities, Params, VirtualFile, VirtualFileBackend, FileMetadata, PathElement, VirtualReader, VirtualWriter, WriteMode};
+use crate::{BackendCapabilities, Params, VirtualFile, VirtualFileBackend, FileMetadata, PathElement, Reader, Writer, WriteMode};
 
 /// Read-only backend that fetches files over HTTP(S).
 ///
@@ -218,7 +218,7 @@ impl VirtualFileBackend for HttpBackend {
         &self,
         _params: &Params,
         v_file: &VirtualFile
-    ) -> anyhow::Result<VirtualReader> {
+    ) -> anyhow::Result<Reader> {
         let url = self.resolve_url(v_file);
         let response = self.send(Method::GET, &url).await?;
 
@@ -230,7 +230,7 @@ impl VirtualFileBackend for HttpBackend {
         _params: &Params,
         _v_file: &VirtualFile,
         _write_mode: WriteMode
-    ) -> anyhow::Result<VirtualWriter> {
+    ) -> anyhow::Result<Writer> {
         anyhow::bail!("Writing not supported by this backend")
     }
 }

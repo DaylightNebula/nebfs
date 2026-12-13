@@ -4,7 +4,7 @@ use anyhow::Context;
 use async_trait::async_trait;
 use tokio::{fs, io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt}};
 
-use crate::{BackendCapabilities, Params, VirtualFile, VirtualFileBackend, FileMetadata, PathElement, VirtualReader, VirtualWriter, WriteMode};
+use crate::{BackendCapabilities, File, Params, VirtualFile, VirtualFileBackend, FileMetadata, PathElement, Reader, Writer, WriteMode};
 
 pub struct LocalFileBackend {
     current_dir: PathBuf
@@ -281,7 +281,7 @@ impl VirtualFileBackend for LocalFileBackend {
         &self,
         _params: &Params,
         v_file: &VirtualFile
-    ) -> anyhow::Result<VirtualReader> {
+    ) -> anyhow::Result<Reader> {
         let path = self.resolve_path(v_file);
         let file = fs::File::open(&path)
             .await
@@ -295,7 +295,7 @@ impl VirtualFileBackend for LocalFileBackend {
         _params: &Params,
         v_file: &VirtualFile,
         write_mode: WriteMode
-    ) -> anyhow::Result<VirtualWriter> {
+    ) -> anyhow::Result<Writer> {
         let path = self.resolve_path(v_file);
         let file = self.open_for_write(&path, write_mode).await?;
 

@@ -6,7 +6,7 @@ use derive_more::Constructor;
 use getset::{Getters, MutGetters, Setters};
 use mutual::mapref::one::Ref;
 
-use crate::{BackendCapabilities, File, NebFs, VirtualFileBackend, FileMetadata, PathElement, VirtualReader, VirtualWriter, WriteMode};
+use crate::{BackendCapabilities, File, NebFs, VirtualFileBackend, FileMetadata, PathElement, Reader, Writer, WriteMode};
 
 /// The structure equivalent of a file path like "local://./../directory/file.txt"
 /// or "s3:<bucket>://dir1/dir2/rome.png", if a path is provided that does not have
@@ -22,29 +22,22 @@ pub struct VirtualFile {
     path_elements: LinkedList<PathElement>
 }
 
-impl VirtualFile {
-    /// Append a path element to the end of this files path.  Adds to the end
-    /// of the `path_elements` list.
-    pub fn append(&mut self, element: PathElement) {
+#[async_trait]
+impl File for VirtualFile {
+    fn append(&mut self, element: PathElement) {
         self.path_elements.push_back(element);
     }
 
-    /// Extend the path elements of this file with an iterator.  Adds to the
-    /// end of the `path_elements` list.
-    pub fn extend(&mut self, iter: impl Iterator<Item = PathElement>) {
+    fn extend(&mut self, iter: impl Iterator<Item = PathElement>) {
         self.path_elements.extend(iter);
     }
 
-    /// Looks up the registered backend this file belongs to.
     fn backend_ref(&self) -> anyhow::Result<Ref<'static, &'static str, Box<dyn VirtualFileBackend>>> {
         crate::backends
             .get(self.backend.as_str())
             .context("Failed to find backend associated with given path name")
     }
-}
 
-#[async_trait]
-impl File for VirtualFile {
     fn backend_capabilities(&self) -> anyhow::Result<BackendCapabilities> {
         NebFs::use_backend_box(&self.backend, |backend| backend.capabilities())
     }
@@ -139,7 +132,7 @@ impl File for VirtualFile {
             .await
     }
 
-    async fn read_stream(&self) -> anyhow::Result<VirtualReader> {
+    async fn read_stream(&self) -> anyhow::Result<Reader> {
         self
             .backend_ref()?
             .read_stream(&self.backend_args, self)
@@ -149,7 +142,7 @@ impl File for VirtualFile {
     async fn write_stream(
         &self,
         write_mode: WriteMode
-    ) -> anyhow::Result<VirtualWriter> {
+    ) -> anyhow::Result<Writer> {
         self
             .backend_ref()?
             .write_stream(&self.backend_args, self, write_mode)

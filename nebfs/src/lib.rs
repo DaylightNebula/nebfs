@@ -1,0 +1,51 @@
+use anyhow::Context;
+use lazy_static::lazy_static;
+use mutual::DashMap;
+
+pub mod backend;
+pub mod file;
+
+pub use backend::*;
+pub use file::*;
+
+lazy_static! {
+    static ref backends: DashMap<&'static str, Box<dyn VirtualFileBackend>>
+        = DashMap::default();
+}
+
+pub struct NebFs;
+impl NebFs {
+    pub fn register_backend<B: VirtualFileBackend + 'static>(backend: B) -> anyhow::Result<()> {
+        if Self::has_backend(backend.path_name()) { anyhow::bail!("") }
+        backends.insert(backend.path_name(), Box::new(backend));
+        Ok(())
+    }
+
+    pub fn has_backend(backend: &str) -> bool {
+        backends.contains_key(backend)
+    }
+
+    pub fn use_backend<B, F, O>(backend: &str, func: F) -> anyhow::Result<O>
+        where B: VirtualFileBackend + 'static,
+              F: FnOnce(&B) -> O
+    {
+        let backend = backends.get(backend)
+            .context("Failed to find backend associated with given path name")?;
+        let backend = backend.as_any().downcast_ref::<B>()
+            .context("Backend path name given does not match generic B")?;
+        let result = func(backend);
+        Ok(result)
+    }
+
+    pub async fn use_backend_async<B, F, O>(backend: &str, func: F) -> anyhow::Result<O>
+        where B: VirtualFileBackend + 'static,
+                F: AsyncFnOnce(&B) -> O
+    {
+        let backend = backends.get(backend)
+            .context("Failed to find backend associated with given path name")?;
+        let backend = backend.as_any().downcast_ref::<B>()
+            .context("Backend path name given does not match generic B")?;
+        let result = func(backend).await;
+        Ok(result)
+    }
+}

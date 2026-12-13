@@ -77,6 +77,10 @@ impl File for CachedFile {
         let cached = self.resolve_cached();
         if cached.metadata().await.is_ok() { return cached.read(range).await; }
 
+        // create cache parent folder
+        let cached_parent = cached.parent()?;
+        cached_parent.mkdirs().await?;
+
         // read file from parent, write to cache, then return bytes
         let bytes = self.parent_file().read(range).await?;
         cached.write(&bytes, WriteMode::CREATE_IF_NOT_EXISTS).await?;
@@ -136,6 +140,10 @@ impl File for CachedFile {
         // resolve cached path, read from cache if it exists
         let cached = self.resolve_cached();
         if cached.metadata().await.is_ok() { return cached.read_stream().await; }
+
+        // create cache parent folder
+        let cached_parent = cached.parent()?;
+        cached_parent.mkdirs().await?;
 
         // read file from parent, write to cache, then return bytes
         let bytes = self.parent_file().read(None).await?;

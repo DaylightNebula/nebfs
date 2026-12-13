@@ -83,7 +83,7 @@ async fn run(backend: &HttpBackend) -> anyhow::Result<()> {
     let unsupported = [
         ("write", backend.write(&params, &page, b"data", WriteMode::CREATE_IF_NOT_EXISTS).await.err()),
         ("delete", backend.delete(&params, &page).await.err()),
-        ("create_dir", backend.create_dir(&params, &page).await.err()),
+        ("mkdirs", backend.mkdirs(&params, &page).await.err()),
         ("mv", backend.mv(&params, &page, &other).await.err()),
         ("copy", backend.copy(&params, &page, &other).await.err()),
         ("list_dir", backend.list_dir(&params, &page).await.err()),

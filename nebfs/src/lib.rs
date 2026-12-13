@@ -36,6 +36,15 @@ impl NebFs {
         Ok(result)
     }
 
+    pub fn use_backend_box<F, O>(backend: &str, func: F) -> anyhow::Result<O>
+        where F: FnOnce(&Box<dyn VirtualFileBackend>) -> O
+    {
+        let backend = backends.get(backend)
+            .context("Failed to find backend associated with given path name")?;
+        let result = func(&*backend);
+        Ok(result)
+    }
+
     pub async fn use_backend_async<B, F, O>(backend: &str, func: F) -> anyhow::Result<O>
         where B: VirtualFileBackend + 'static,
                 F: AsyncFnOnce(&B) -> O
@@ -45,6 +54,15 @@ impl NebFs {
         let backend = backend.as_any().downcast_ref::<B>()
             .context("Backend path name given does not match generic B")?;
         let result = func(backend).await;
+        Ok(result)
+    }
+
+    pub async fn use_backend_box_async<F, O>(backend: &str, func: F) -> anyhow::Result<O>
+        where F: AsyncFnOnce(&Box<dyn VirtualFileBackend>) -> O
+    {
+        let backend = backends.get(backend)
+            .context("Failed to find backend associated with given path name")?;
+        let result = func(&*backend).await;
         Ok(result)
     }
 }

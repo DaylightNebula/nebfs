@@ -1,4 +1,4 @@
-use std::{any::Any, range::Range};
+use std::{any::Any, collections::LinkedList, range::Range};
 
 use async_trait::async_trait;
 use bitflags::bitflags;
@@ -12,7 +12,7 @@ pub mod local;
 pub use http::*;
 pub use local::*;
 
-pub type Params = Vec<String>;
+pub type Params = LinkedList<String>;
 pub type VirtualReader = Box<dyn AsyncRead + Send + Unpin>;
 pub type VirtualWriter = Box<dyn AsyncWrite + Send + Unpin>;
 
@@ -59,12 +59,31 @@ pub trait VirtualFileBackend: Send + Sync {
     /// Required capabilities: Readable
     async fn read(&self, params: &Params, v_file: &VirtualFile, range: Option<Range<usize>>) -> anyhow::Result<Vec<u8>>;
 
+    /// Read the bytes of a file as a string.  Returns an error if the file does not exist or for any
+    /// reason the read could not complete.  When `range` is given, only the bytes from `range.start`
+    /// up to `range.end` are returned, cut short if the file ends first.
+    ///
+    /// Required capabilities: Readable
+    async fn read_string(&self, params: &Params, v_file: &VirtualFile, range: Option<Range<usize>>) -> anyhow::Result<String> {
+        let read = self.read(params, v_file, range).await?;
+        Ok(String::from_utf8(read)?)
+    }
+
     /// Write to a file.  Returns an error if for whatever reason, the write could not complete.
     /// Method for writing determined by the `WriteMode`.  Some write modes may not work on some
     /// backends.
     ///
     /// Required capabilities: Writable
     async fn write(&self, params: &Params, v_file: &VirtualFile, bytes: &[u8], write_mode: WriteMode) -> anyhow::Result<()>;
+
+    /// Write a string to a file.  Returns an error if for whatever reason, the write could not
+    /// complete.  Method for writing determined by the `WriteMode`.  Some write modes may not
+    /// work on some backends.
+    ///
+    /// Required capabilities: Writable
+    async fn write_string(&self, params: &Params, v_file: &VirtualFile, string: &str, write_mode: WriteMode) -> anyhow::Result<()> {
+        self.write(params, v_file, string.as_bytes(), write_mode).await
+    }
 
     /// Delete a file or folder defined by `v_file`.
     ///
@@ -74,7 +93,7 @@ pub trait VirtualFileBackend: Send + Sync {
     /// Create a directory recursively at a specific path defined by `v_file`.
     ///
     /// Required capabilties: Writable
-    async fn create_dir(&self, params: &Params, v_file: &VirtualFile) -> anyhow::Result<()>;
+    async fn mkdirs(&self, params: &Params, v_file: &VirtualFile) -> anyhow::Result<()>;
 
     /// Move a file or directory from one location to another.
     ///

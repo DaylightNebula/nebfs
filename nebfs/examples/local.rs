@@ -34,7 +34,7 @@ async fn run(backend: &LocalFileBackend) -> anyhow::Result<()> {
 
     // create the scratch directory along with a nested one
     backend
-        .create_dir(&params, &file(&format!("{ROOT}/nested")))
+        .mkdirs(&params, &file(&format!("{ROOT}/nested")))
         .await?;
 
     // write a new file, then append a second line to it

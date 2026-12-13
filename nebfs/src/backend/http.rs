@@ -180,7 +180,7 @@ impl VirtualFileBackend for HttpBackend {
         anyhow::bail!("Writing not supported by this backend")
     }
 
-    async fn create_dir(
+    async fn mkdirs(
         &self,
         _params: &Params,
         _v_file: &VirtualFile

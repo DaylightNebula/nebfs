@@ -175,7 +175,7 @@ impl VirtualFileBackend for LocalFileBackend {
         Ok(())
     }
 
-    async fn create_dir(
+    async fn mkdirs(
         &self,
         _params: &Params,
         v_file: &VirtualFile

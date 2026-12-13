@@ -65,7 +65,7 @@ The `VirtualFileBackend` operations are:
 | `read` | `READABLE` | Whole file, or only a byte range |
 | `write` | `WRITABLE` | Whole file, controlled by `WriteMode` (`CREATE_IF_NOT_EXISTS`, `APPEND`) |
 | `delete` | `WRITABLE` | A file, or a directory recursively |
-| `create_dir` | `WRITABLE` | A directory and any missing parents |
+| `mkdirs` | `WRITABLE` | A directory and any missing parents |
 | `mv` / `copy` | `READABLE`, `WRITABLE` | Files or whole directories |
 | `list_dir` | `INDEXABLE` | Entries in a directory |
 | `read_stream` | `READABLE`, `STREAMABLE` | `AsyncRead` over the file |

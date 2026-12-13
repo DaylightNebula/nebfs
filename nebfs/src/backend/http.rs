@@ -8,7 +8,7 @@ pub use reqwest::*;
 use reqwest::header::{CONTENT_LENGTH, LAST_MODIFIED, RANGE};
 use tokio::io::{AsyncRead, ReadBuf};
 
-use crate::{BackendCapabilities, Params, VirtualFile, VirtualFileBackend, VirtualFileMetadata, VirtualFilePathElement, VirtualReader, VirtualWriter, WriteMode};
+use crate::{BackendCapabilities, Params, VirtualFile, VirtualFileBackend, FileMetadata, PathElement, VirtualReader, VirtualWriter, WriteMode};
 
 /// Read-only backend that fetches files over HTTP(S).
 ///
@@ -47,13 +47,13 @@ impl HttpBackend {
         let mut segments: Vec<&str> = Vec::new();
         for elem in v_file.path_elements() {
             match elem {
-                VirtualFilePathElement::CurrentDirectory => {},
-                VirtualFilePathElement::ParentDirectory => {
+                PathElement::CurrentDirectory => {},
+                PathElement::ParentDirectory => {
                     if segments.len() > 1 {
                         segments.pop();
                     }
                 },
-                VirtualFilePathElement::Path(elem) => segments.push(elem)
+                PathElement::Path(elem) => segments.push(elem)
             }
         }
 
@@ -83,7 +83,7 @@ impl VirtualFileBackend for HttpBackend {
         &self,
         _params: &Params,
         v_file: &VirtualFile
-    ) -> anyhow::Result<VirtualFileMetadata> {
+    ) -> anyhow::Result<FileMetadata> {
         let url = self.resolve_url(v_file);
         let response = self.send(Method::HEAD, &url).await?;
 
@@ -99,7 +99,7 @@ impl VirtualFileBackend for HttpBackend {
             .and_then(parse_http_date);
 
         // HTTP has no notion of directories, so anything that answers is treated as a file
-        Ok(VirtualFileMetadata::new(false, true, size, last_modified))
+        Ok(FileMetadata::new(false, true, size, last_modified))
     }
 
     async fn read(

@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use bitflags::bitflags;
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::{VirtualFile, VirtualFileMetadata};
+use crate::{VirtualFile, FileMetadata};
 
 pub mod http;
 pub mod local;
@@ -50,7 +50,7 @@ pub trait VirtualFileBackend: Send + Sync {
     /// not read the files metadata.
     ///
     /// Required capabilities: None
-    async fn metadata(&self, params: &Params, v_file: &VirtualFile) -> anyhow::Result<VirtualFileMetadata>;
+    async fn metadata(&self, params: &Params, v_file: &VirtualFile) -> anyhow::Result<FileMetadata>;
 
     /// Reads the bytes of a file.  Returns an error if the file does not exist or for any reason the
     /// read could not complete.  When `range` is given, only the bytes from `range.start` up to

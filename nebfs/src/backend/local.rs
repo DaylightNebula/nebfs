@@ -4,7 +4,7 @@ use anyhow::Context;
 use async_trait::async_trait;
 use tokio::{fs, io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt}};
 
-use crate::{BackendCapabilities, Params, VirtualFile, VirtualFileBackend, VirtualFileMetadata, VirtualFilePathElement, VirtualReader, VirtualWriter, WriteMode};
+use crate::{BackendCapabilities, Params, VirtualFile, VirtualFileBackend, FileMetadata, PathElement, VirtualReader, VirtualWriter, WriteMode};
 
 pub struct LocalFileBackend {
     current_dir: PathBuf
@@ -25,25 +25,25 @@ impl LocalFileBackend {
             else { return self.current_dir.clone() };
 
         let mut path = match first_elem {
-            VirtualFilePathElement::CurrentDirectory => self.current_dir.clone(),
-            VirtualFilePathElement::ParentDirectory => {
+            PathElement::CurrentDirectory => self.current_dir.clone(),
+            PathElement::ParentDirectory => {
                 if let Some(parent) = self.current_dir.parent() { parent.into() }
                 else { PathBuf::from(".") }
             },
-            VirtualFilePathElement::Path(elem) => {
+            PathElement::Path(elem) => {
                 PathBuf::from(elem)
             }
         };
 
         for elem in elem_iter {
             match elem {
-                VirtualFilePathElement::CurrentDirectory => {},
-                VirtualFilePathElement::ParentDirectory => {
+                PathElement::CurrentDirectory => {},
+                PathElement::ParentDirectory => {
                     if let Some(parent) = path.parent() {
                         path = parent.into();
                     }
                 },
-                VirtualFilePathElement::Path(elem) => {
+                PathElement::Path(elem) => {
                     path = path.join(elem);
                 }
             }
@@ -81,13 +81,13 @@ impl VirtualFileBackend for LocalFileBackend {
         &self,
         _params: &Params,
         v_file: &VirtualFile
-    ) -> anyhow::Result<VirtualFileMetadata> {
+    ) -> anyhow::Result<FileMetadata> {
         let path = self.resolve_path(v_file);
         let metadata = tokio::fs::metadata(path).await?;
         let size = if metadata.is_file() { Some(metadata.file_size() as usize) } else { None };
         let last_modified = if metadata.is_file() { Some(metadata.modified()?) } else { None };
 
-        Ok(VirtualFileMetadata::new(metadata.is_dir(), metadata.is_file(), size, last_modified))
+        Ok(FileMetadata::new(metadata.is_dir(), metadata.is_file(), size, last_modified))
     }
 
     async fn read(
@@ -270,7 +270,7 @@ impl VirtualFileBackend for LocalFileBackend {
             let mut new_file = v_file.clone();
             let Ok(file_name) = file.file_name().into_string()
                 else { anyhow::bail!("File name failed to convert to string") };
-            new_file.append(VirtualFilePathElement::Path(file_name));
+            new_file.append(PathElement::Path(file_name));
             files.push(new_file);
         }
 

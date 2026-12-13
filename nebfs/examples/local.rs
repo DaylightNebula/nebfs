@@ -3,7 +3,7 @@
 //! Run with `cargo run --example local`.  The scratch directory `nebfs-local-example` is created in
 //! the current working directory and removed again at the end.
 
-use nebfs::{LocalFileBackend, NebFs, Params, VirtualFile, VirtualFileBackend, VirtualFilePathElement, WriteMode};
+use nebfs::{LocalFileBackend, NebFs, Params, VirtualFile, VirtualFileBackend, PathElement, WriteMode};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Scratch directory all example files are written into, relative to the current directory.
@@ -129,7 +129,7 @@ fn file(path: &str) -> VirtualFile {
 /// Returns the last path element of `v_file`, or an empty string if it has none.
 fn file_name(v_file: &VirtualFile) -> String {
     match v_file.path_elements().back() {
-        Some(VirtualFilePathElement::Path(name)) => name.clone(),
+        Some(PathElement::Path(name)) => name.clone(),
         _ => String::new()
     }
 }

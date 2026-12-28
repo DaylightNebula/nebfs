@@ -1,4 +1,4 @@
-use std::{io::SeekFrom, os::windows::fs::MetadataExt, path::{Path, PathBuf}, range::Range};
+use std::{io::SeekFrom, path::{Path, PathBuf}, range::Range};
 
 use anyhow::Context;
 use async_trait::async_trait;
@@ -84,7 +84,7 @@ impl VirtualFileBackend for LocalFileBackend {
     ) -> anyhow::Result<FileMetadata> {
         let path = self.resolve_path(v_file);
         let metadata = tokio::fs::metadata(path).await?;
-        let size = if metadata.is_file() { Some(metadata.file_size() as usize) } else { None };
+        let size = if metadata.is_file() { Some(metadata.len() as usize) } else { None };
         let last_modified = if metadata.is_file() { Some(metadata.modified()?) } else { None };
 
         Ok(FileMetadata::new(metadata.is_dir(), metadata.is_file(), size, last_modified))

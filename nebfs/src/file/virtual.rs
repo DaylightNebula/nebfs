@@ -168,6 +168,47 @@ impl From<String> for VirtualFile {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl TryFrom<&std::path::Path> for VirtualFile {
+    type Error = anyhow::Error;
+
+    /// Converts a path on disk into a file on the `local` backend.
+    fn try_from(path: &std::path::Path) -> anyhow::Result<Self> {
+        use std::path::*;
+
+        let mut elements = LinkedList::new();
+        for component in path.components() {
+            let element = match component {
+                Component::CurDir => PathElement::CurrentDirectory,
+                Component::ParentDir => PathElement::ParentDirectory,
+                Component::RootDir if elements.is_empty() => PathElement::Path(String::new()),
+                Component::RootDir => continue,
+
+                Component::Prefix(prefix) => match prefix.kind() {
+                    Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) =>
+                        PathElement::Path(format!("{}:", drive as char)),
+                    _ => anyhow::bail!("Unsupported path prefix in {path:?}")
+                },
+
+                Component::Normal(name) => PathElement::Path(
+                    name
+                        .to_str()
+                        .with_context(|| format!("{path:?} is not valid UTF-8"))?
+                        .to_string()
+                )
+            };
+            elements.push_back(element);
+        }
+
+        // the root on its own is written as two empty elements, like parsing "/"
+        if path.parent().is_none() && path.has_root() && elements.len() == 1 {
+            elements.push_back(PathElement::Path(String::new()));
+        }
+
+        Ok(Self::new("local".to_string(), LinkedList::new(), elements))
+    }
+}
+
 fn convert_str_to_virtual_file(value: &str) -> VirtualFile {
     let (backend_str, path_str) = value.split_once("://")
         .unwrap_or_else(|| ("local", &value));

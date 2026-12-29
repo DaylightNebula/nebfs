@@ -28,7 +28,7 @@ pub struct FileMetadata {
 }
 
 /// A single element in a files path.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PathElement {
     CurrentDirectory,
     ParentDirectory,

@@ -12,7 +12,7 @@ use crate::{BackendCapabilities, File, NebFs, VirtualFileBackend, FileMetadata, 
 /// or "s3:<bucket>://dir1/dir2/rome.png", if a path is provided that does not have
 /// a backend string like "./dir1/dir2/file.json", the local file backend will be
 /// assumed for backwards compatibility.
-#[derive(Debug, Clone, Getters, MutGetters, Setters, Constructor)]
+#[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord, Getters, MutGetters, Setters, Constructor)]
 pub struct VirtualFile {
     #[getset(get = "pub", set = "pub")]
     backend: String,

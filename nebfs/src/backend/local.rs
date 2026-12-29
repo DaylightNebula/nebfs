@@ -25,11 +25,22 @@ impl LocalFileBackend {
             else { return self.current_dir.clone() };
 
         let mut path = match first_elem {
-            PathElement::CurrentDirectory => self.current_dir.clone(),
+            PathElement::CurrentDirectory =>
+                self.current_dir.clone(),
+
             PathElement::ParentDirectory => {
                 if let Some(parent) = self.current_dir.parent() { parent.into() }
                 else { PathBuf::from(".") }
             },
+
+            PathElement::Path(elem) if elem.is_empty() && v_file.path_elements().len() > 1 => {
+                PathBuf::from("/")
+            },
+
+            PathElement::Path(elem) if cfg!(windows) && elem.ends_with(':') => {
+                PathBuf::from(format!("{elem}\\"))
+            },
+
             PathElement::Path(elem) => {
                 PathBuf::from(elem)
             }
@@ -305,6 +316,8 @@ impl VirtualFileBackend for LocalFileBackend {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use crate::{LocalFileBackend, VirtualFile};
 
     #[test]
@@ -315,6 +328,31 @@ mod tests {
         let path = backend.resolve_path(&file);
         let path2 = backend.resolve_path(&file2);
         println!("Path\n{path:?}\nPath2\n{path2:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn resolve_path_keeps_absolute_paths_absolute() -> anyhow::Result<()> {
+        let backend = LocalFileBackend::new()?;
+        for path in ["/dir1/file.txt", "local:///dir1/file.txt", "/dir1/./dir2/../file.txt", "/../dir1/file.txt"] {
+            assert_eq!(backend.resolve_path(&path.into()), Path::new("/dir1/file.txt"), "{path}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn resolve_path_keeps_relative_paths_relative() -> anyhow::Result<()> {
+        let backend = LocalFileBackend::new()?;
+        assert_eq!(backend.resolve_path(&"dir1/file.txt".into()), Path::new("dir1/file.txt"));
+        assert_eq!(backend.resolve_path(&"./file.txt".into()), std::env::current_dir()?.join("file.txt"));
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn resolve_path_keeps_drive_paths_absolute() -> anyhow::Result<()> {
+        let backend = LocalFileBackend::new()?;
+        assert_eq!(backend.resolve_path(&"C:\\dir1\\file.txt".into()), Path::new("C:\\dir1\\file.txt"));
         Ok(())
     }
 }

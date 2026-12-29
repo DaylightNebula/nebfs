@@ -7,6 +7,7 @@ pub mod file;
 
 pub use backend::*;
 pub use file::*;
+#[cfg(not(target_arch = "wasm32"))]
 use reqwest::header::HeaderMap;
 
 lazy_static! {
@@ -68,6 +69,8 @@ impl NebFs {
     }
 }
 
+/// Creates the backends that are registered automatically.
+#[cfg(not(target_arch = "wasm32"))]
 fn default_backends() -> DashMap<&'static str, Box<dyn VirtualFileBackend>> {
     let map = DashMap::<&'static str, Box<dyn VirtualFileBackend>>::default();
 
@@ -81,4 +84,10 @@ fn default_backends() -> DashMap<&'static str, Box<dyn VirtualFileBackend>> {
     }
 
     return map;
+}
+
+/// Starts with no backends, since the built-in ones aren't available on wasm32.
+#[cfg(target_arch = "wasm32")]
+fn default_backends() -> DashMap<&'static str, Box<dyn VirtualFileBackend>> {
+    DashMap::default()
 }

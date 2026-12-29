@@ -12,5 +12,13 @@ derive_more = { version = "2.1.1", features = ["constructor"] }
 getset = "0.1.7"
 lazy_static = "1.5.1"
 mutual = "1.0.2"
+tokio = "1.0"
+
+# the local and http backends aren't available on wasm32
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.13.5", default-features = false, features = ["stream", "rustls"] }
-tokio = { version = "1.0", features = ["full"] }
+tokio = { version = "1.0", features = ["fs", "io-util"] }
+
+# runtime for the examples
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tokio = { version = "1.0", features = ["macros", "rt-multi-thread"] }

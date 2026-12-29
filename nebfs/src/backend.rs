@@ -6,10 +6,14 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::{VirtualFile, FileMetadata};
 
+#[cfg(not(target_arch = "wasm32"))]
 pub mod http;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod local;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub use http::*;
+#[cfg(not(target_arch = "wasm32"))]
 pub use local::*;
 
 pub type Params = LinkedList<String>;

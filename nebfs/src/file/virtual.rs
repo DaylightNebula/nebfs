@@ -158,34 +158,44 @@ impl File for VirtualFile {
 
 impl From<&str> for VirtualFile {
     fn from(value: &str) -> Self {
-        let (backend_str, path_str) = value.split_once("://")
-            .unwrap_or_else(|| ("local", &value));
+        convert_str_to_virtual_file(value)
+    }
+}
 
-        // parse backend into its name and args
-        let mut backend_tokens = backend_str.split(":")
-            .into_iter();
-        let backend_path_name = backend_tokens.next()
-            .unwrap().to_string();
-        let backend_args = backend_tokens
-            .map(|a| a.to_string())
-            .collect::<LinkedList<_>>();
+impl From<String> for VirtualFile {
+    fn from(value: String) -> Self {
+        convert_str_to_virtual_file(&value)
+    }
+}
 
-        // convert path to path elements
-        let path_elements = path_str.split(['\\', '/'])
-            .into_iter()
-            .map(|str| {
-                match str {
-                    ".." => PathElement::ParentDirectory,
-                    "." => PathElement::CurrentDirectory,
-                    x => PathElement::Path(x.to_string())
-                }
-            })
-            .collect::<LinkedList<_>>();
+fn convert_str_to_virtual_file(value: &str) -> VirtualFile {
+    let (backend_str, path_str) = value.split_once("://")
+        .unwrap_or_else(|| ("local", &value));
 
-        VirtualFile {
-            backend: backend_path_name,
-            backend_args,
-            path_elements
-        }
+    // parse backend into its name and args
+    let mut backend_tokens = backend_str.split(":")
+        .into_iter();
+    let backend_path_name = backend_tokens.next()
+        .unwrap().to_string();
+    let backend_args = backend_tokens
+        .map(|a| a.to_string())
+        .collect::<LinkedList<_>>();
+
+    // convert path to path elements
+    let path_elements = path_str.split(['\\', '/'])
+        .into_iter()
+        .map(|str| {
+            match str {
+                ".." => PathElement::ParentDirectory,
+                "." => PathElement::CurrentDirectory,
+                x => PathElement::Path(x.to_string())
+            }
+        })
+        .collect::<LinkedList<_>>();
+
+    VirtualFile {
+        backend: backend_path_name,
+        backend_args,
+        path_elements
     }
 }

@@ -4,14 +4,14 @@ use anyhow::Context;
 use async_trait::async_trait;
 use tokio::{fs, io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt}};
 
-use crate::{BackendCapabilities, File, Params, VirtualFile, VirtualFileBackend, FileMetadata, PathElement, Reader, Writer, WriteMode};
+use crate::{BackendCapabilities, File, FileMetadata, NebFs, Params, PathElement, Reader, VirtualFile, VirtualFileBackend, WriteMode, Writer};
 
 pub struct LocalFileBackend {
     current_dir: PathBuf
 }
 
 impl LocalFileBackend {
-    pub fn new() -> anyhow::Result<Self> {
+    pub(crate) fn new() -> anyhow::Result<Self> {
         Ok(
             Self {
                 current_dir: std::env::current_dir()?
@@ -311,6 +311,14 @@ impl VirtualFileBackend for LocalFileBackend {
         let file = self.open_for_write(&path, write_mode).await?;
 
         Ok(Box::new(tokio::io::BufWriter::new(file)))
+    }
+}
+
+impl Into<PathBuf> for &VirtualFile {
+    fn into(self) -> PathBuf {
+        NebFs::use_backend::<LocalFileBackend, _, _>("local", |backend| {
+            backend.resolve_path(self)
+        }).expect("Failed to find local file backend")
     }
 }
 

@@ -9,16 +9,27 @@ anyhow = "1.0.105"
 async-trait = "0.1.92"
 bitflags = "2.13.2"
 derive_more = { version = "2.1.1", features = ["constructor"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["stream"] }
 getset = "0.1.7"
 lazy_static = "1.5.1"
 mutual = "1.0.2"
 tokio = "1.0"
 
-# the local and http backends aren't available on wasm32
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.13.5", default-features = false, features = ["stream", "rustls"] }
 tokio = { version = "1.0", features = ["fs", "io-util"] }
 
-# runtime for the examples
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tokio = { version = "1.0", features = ["macros", "rt-multi-thread"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-util = { version = "0.3", default-features = false }
+js-sys = "0.3"
+send_wrapper = { version = "0.6", features = ["futures"] }
+tokio = { version = "1.0", features = ["io-util"] }
+tokio-util = { version = "0.7", features = ["io"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"

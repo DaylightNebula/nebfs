@@ -1,7 +1,7 @@
 //! Registers an HTTPS backend and walks through its read operations against a public page.
 //!
-//! Run with `cargo run --example http`.  This needs network access.  Only the local backend is
-//! registered automatically, so the HTTPS backend is registered by hand first.
+//! Run with `cargo run --example http`.  This needs network access.  An HTTPS backend is
+//! registered automatically, but this replaces it with one that sends a custom header.
 
 use nebfs::{HttpBackend, NebFs, Params, VirtualFile, VirtualFileBackend, WriteMode};
 use reqwest::header::{HeaderMap, HeaderValue, USER_AGENT};
@@ -12,7 +12,7 @@ const URL: &str = "https://example.com/";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // register an https backend, its path name doubles as the URL scheme
+    // replace the default https backend, its path name doubles as the URL scheme
     let mut headers = HeaderMap::new();
     headers.insert(USER_AGENT, HeaderValue::from_static("nebfs-example"));
     NebFs::register_backend(HttpBackend::new("https", headers)?)?;

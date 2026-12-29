@@ -1,11 +1,14 @@
 
-use std::{future::Future, pin::Pin, range::Range, task::{Context, Poll, ready}, time::{Duration, SystemTime}};
+use std::{future::Future, range::Range, time::{Duration, SystemTime}};
+#[cfg(not(target_arch = "wasm32"))]
+use std::{pin::Pin, task::{Context, Poll, ready}};
 
 use anyhow::Context as _;
 use async_trait::async_trait;
 use getset::Getters;
 pub use reqwest::*;
 use reqwest::header::{CONTENT_LENGTH, LAST_MODIFIED, RANGE};
+#[cfg(not(target_arch = "wasm32"))]
 use tokio::io::{AsyncRead, ReadBuf};
 
 use crate::{BackendCapabilities, Params, VirtualFile, VirtualFileBackend, FileMetadata, PathElement, Reader, Writer, WriteMode};
@@ -84,22 +87,24 @@ impl VirtualFileBackend for HttpBackend {
         _params: &Params,
         v_file: &VirtualFile
     ) -> anyhow::Result<FileMetadata> {
-        let url = self.resolve_url(v_file);
-        let response = self.send(Method::HEAD, &url).await?;
+        assert_send(async move {
+            let url = self.resolve_url(v_file);
+            let response = self.send(Method::HEAD, &url).await?;
 
-        // read the headers directly, `Response::content_length` reports 0 for HEAD responses
-        let headers = response.headers();
-        let size = headers
-            .get(CONTENT_LENGTH)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.parse::<usize>().ok());
-        let last_modified = headers
-            .get(LAST_MODIFIED)
-            .and_then(|value| value.to_str().ok())
-            .and_then(parse_http_date);
+            // read the headers directly, `Response::content_length` reports 0 for HEAD responses
+            let headers = response.headers();
+            let size = headers
+                .get(CONTENT_LENGTH)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<usize>().ok());
+            let last_modified = headers
+                .get(LAST_MODIFIED)
+                .and_then(|value| value.to_str().ok())
+                .and_then(parse_http_date);
 
-        // HTTP has no notion of directories, so anything that answers is treated as a file
-        Ok(FileMetadata::new(false, true, size, last_modified))
+            // HTTP has no notion of directories, so anything that answers is treated as a file
+            Ok(FileMetadata::new(false, true, size, last_modified))
+        }).await
     }
 
     async fn read(
@@ -108,58 +113,60 @@ impl VirtualFileBackend for HttpBackend {
         v_file: &VirtualFile,
         range: Option<Range<usize>>
     ) -> anyhow::Result<Vec<u8>> {
-        let url = self.resolve_url(v_file);
+        assert_send(async move {
+            let url = self.resolve_url(v_file);
 
-        // without a range the whole body is downloaded
-        let Some(range) = range else {
-            let body = self
-                .send(Method::GET, &url)
-                .await?
+            // without a range the whole body is downloaded
+            let Some(range) = range else {
+                let body = self
+                    .send(Method::GET, &url)
+                    .await?
+                    .bytes()
+                    .await
+                    .with_context(|| format!("Failed to read body of {url}"))?;
+                return Ok(body.into());
+            };
+            anyhow::ensure!(
+                range.start <= range.end,
+                "Invalid range {}..{} when reading {url}",
+                range.start,
+                range.end
+            );
+
+            // an empty range can't be written as a Range header, and needs no request anyway
+            if range.start == range.end {
+                return Ok(Vec::new());
+            }
+
+            // request only the bytes in the range, the header's end is inclusive
+            let response = self.client
+                .get(&url)
+                .header(RANGE, format!("bytes={}-{}", range.start, range.end - 1))
+                .send()
+                .await
+                .with_context(|| format!("Failed to send GET request to {url}"))?;
+
+            // a range starting past the end of the file reads nothing, like the local backend
+            if response.status() == StatusCode::RANGE_NOT_SATISFIABLE {
+                return Ok(Vec::new());
+            }
+            let response = response
+                .error_for_status()
+                .with_context(|| format!("GET request to {url} failed"))?;
+            let partial = response.status() == StatusCode::PARTIAL_CONTENT;
+            let body = response
                 .bytes()
                 .await
                 .with_context(|| format!("Failed to read body of {url}"))?;
-            return Ok(body.into());
-        };
-        anyhow::ensure!(
-            range.start <= range.end,
-            "Invalid range {}..{} when reading {url}",
-            range.start,
-            range.end
-        );
 
-        // an empty range can't be written as a Range header, and needs no request anyway
-        if range.start == range.end {
-            return Ok(Vec::new());
-        }
-
-        // request only the bytes in the range, the header's end is inclusive
-        let response = self.client
-            .get(&url)
-            .header(RANGE, format!("bytes={}-{}", range.start, range.end - 1))
-            .send()
-            .await
-            .with_context(|| format!("Failed to send GET request to {url}"))?;
-
-        // a range starting past the end of the file reads nothing, like the local backend
-        if response.status() == StatusCode::RANGE_NOT_SATISFIABLE {
-            return Ok(Vec::new());
-        }
-        let response = response
-            .error_for_status()
-            .with_context(|| format!("GET request to {url} failed"))?;
-        let partial = response.status() == StatusCode::PARTIAL_CONTENT;
-        let body = response
-            .bytes()
-            .await
-            .with_context(|| format!("Failed to read body of {url}"))?;
-
-        // servers that ignore Range send the whole file, so cut the range out locally
-        if partial {
-            return Ok(body.into());
-        }
-        let start = range.start.min(body.len());
-        let end = range.end.min(body.len());
-        Ok(body[start..end].to_vec())
+            // servers that ignore Range send the whole file, so cut the range out locally
+            if partial {
+                return Ok(body.into());
+            }
+            let start = range.start.min(body.len());
+            let end = range.end.min(body.len());
+            Ok(body[start..end].to_vec())
+        }).await
     }
 
     async fn write(
@@ -219,10 +226,12 @@ impl VirtualFileBackend for HttpBackend {
         _params: &Params,
         v_file: &VirtualFile
     ) -> anyhow::Result<Reader> {
-        let url = self.resolve_url(v_file);
-        let response = self.send(Method::GET, &url).await?;
+        assert_send(async move {
+            let url = self.resolve_url(v_file);
+            let response = self.send(Method::GET, &url).await?;
 
-        Ok(Box::new(HttpBodyReader::new(response)))
+            Ok(body_reader(response))
+        }).await
     }
 
     async fn write_stream(
@@ -235,7 +244,34 @@ impl VirtualFileBackend for HttpBackend {
     }
 }
 
+/// Native request futures are already `Send`, so they pass through unchanged.
+#[cfg(not(target_arch = "wasm32"))]
+fn assert_send<F: Future>(future: F) -> F { future }
+
+/// Makes a fetch future `Send`.  Panics if it is polled or dropped on another thread.
+#[cfg(target_arch = "wasm32")]
+fn assert_send<F: Future>(future: F) -> send_wrapper::SendWrapper<F> {
+    send_wrapper::SendWrapper::new(future)
+}
+
+/// Wraps a response body in a `Reader`.
+#[cfg(not(target_arch = "wasm32"))]
+fn body_reader(response: Response) -> Reader { Box::new(HttpBodyReader::new(response)) }
+
+/// Wraps a response body in a `Reader`, backed by the browser's `ReadableStream`.
+#[cfg(target_arch = "wasm32")]
+fn body_reader(response: Response) -> Reader {
+    use futures_util::TryStreamExt;
+
+    let stream = response
+        .bytes_stream()
+        .map_err(std::io::Error::other);
+    let stream = send_wrapper::SendWrapper::new(Box::pin(stream));
+    Box::new(tokio_util::io::StreamReader::new(stream))
+}
+
 /// Future that fetches the next body chunk and hands the response back for the following one.
+#[cfg(not(target_arch = "wasm32"))]
 type ChunkFuture = Pin<Box<dyn Future<Output = (Response, reqwest::Result<Option<Vec<u8>>>)> + Send>>;
 
 /// Adapts a `Response` body into an `AsyncRead`, downloading one chunk at a time.
@@ -245,6 +281,7 @@ type ChunkFuture = Pin<Box<dyn Future<Output = (Response, reqwest::Result<Option
 /// * pending: The chunk fetch in progress, which owns the response until it finishes.
 /// * chunk: The most recently received chunk.
 /// * offset: How many bytes of `chunk` have already been handed to the reader.
+#[cfg(not(target_arch = "wasm32"))]
 struct HttpBodyReader {
     response: Option<Response>,
     pending: Option<ChunkFuture>,
@@ -252,6 +289,7 @@ struct HttpBodyReader {
     offset: usize
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl HttpBodyReader {
     /// Wraps `response` so its body can be read as a stream.
     fn new(response: Response) -> Self {
@@ -259,6 +297,7 @@ impl HttpBodyReader {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl AsyncRead for HttpBodyReader {
     fn poll_read(
         mut self: Pin<&mut Self>,

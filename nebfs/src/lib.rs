@@ -7,7 +7,6 @@ pub mod file;
 
 pub use backend::*;
 pub use file::*;
-#[cfg(not(target_arch = "wasm32"))]
 use reqwest::header::HeaderMap;
 
 lazy_static! {
@@ -16,8 +15,18 @@ lazy_static! {
 
 pub struct NebFs;
 impl NebFs {
+    /// Registers a backend under its `path_name`, replacing any backend already using that name.
+    ///
+    /// Replacing lets the automatically registered backends be reconfigured, for example to send
+    /// custom headers over `https`.  Don't call this from inside a `use_backend` callback, since the
+    /// backend in use is locked until the callback finishes.
+    ///
+    /// # Parameters
+    /// * backend: Backend to register.
+    ///
+    /// # Errors
+    /// * None currently, the `Result` is kept so registration can fail in the future.
     pub fn register_backend<B: VirtualFileBackend + 'static>(backend: B) -> anyhow::Result<()> {
-        if Self::has_backend(backend.path_name()) { anyhow::bail!("") }
         backends.insert(backend.path_name(), Box::new(backend));
         Ok(())
     }
@@ -70,24 +79,58 @@ impl NebFs {
 }
 
 /// Creates the backends that are registered automatically.
-#[cfg(not(target_arch = "wasm32"))]
 fn default_backends() -> DashMap<&'static str, Box<dyn VirtualFileBackend>> {
     let map = DashMap::<&'static str, Box<dyn VirtualFileBackend>>::default();
 
+    #[cfg(not(target_arch = "wasm32"))]
     if let Ok(local) = LocalFileBackend::new() {
         map.insert(local.path_name(), Box::new(local));
     }
 
-    if let Ok(http) = HttpBackend::new("http", HeaderMap::default()) {
-        map.insert("http", Box::new(http.clone()));
-        map.insert("https", Box::new(http));
+    // Node and browsers share a build target, so the runtime decides which local backend is used
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(node) = NodeFileBackend::new() {
+        map.insert(node.path_name(), Box::new(node));
+    } else if let Ok(web) = WebFileBackend::new() {
+        map.insert(web.path_name(), Box::new(web));
     }
 
-    return map;
+    // each scheme needs its own backend, since path_name is used to build the URL
+    for scheme in ["http", "https"] {
+        if let Ok(http) = HttpBackend::new(scheme, HeaderMap::default()) {
+            map.insert(scheme, Box::new(http));
+        }
+    }
+
+    map
 }
 
-/// Starts with no backends, since the built-in ones aren't available on wasm32.
-#[cfg(target_arch = "wasm32")]
-fn default_backends() -> DashMap<&'static str, Box<dyn VirtualFileBackend>> {
-    DashMap::default()
+#[cfg(test)]
+mod tests {
+    use crate::{HttpBackend, NebFs, header::{HeaderMap, HeaderValue}};
+
+    #[test]
+    fn default_http_backends_use_their_own_scheme() -> anyhow::Result<()> {
+        for scheme in ["http", "https"] {
+            let path_name = NebFs::use_backend_box(scheme, |backend| backend.path_name())?;
+            assert_eq!(path_name, scheme);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn register_backend_replaces_existing() -> anyhow::Result<()> {
+        // a unique name keeps this test from touching the default backends
+        let name = "replace-test";
+        NebFs::register_backend(HttpBackend::new(name, HeaderMap::new())?)?;
+
+        // register the same name again, this time with a header to tell them apart
+        let mut headers = HeaderMap::new();
+        headers.insert("x-replaced", HeaderValue::from_static("yes"));
+        NebFs::register_backend(HttpBackend::new(name, headers)?)?;
+
+        let debug = NebFs::use_backend(name, |backend: &HttpBackend| format!("{backend:?}"))?;
+        assert!(debug.contains("x-replaced"), "old backend still registered: {debug}");
+        Ok(())
+    }
 }

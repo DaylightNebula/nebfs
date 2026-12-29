@@ -6,15 +6,21 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::{VirtualFile, FileMetadata};
 
-#[cfg(not(target_arch = "wasm32"))]
 pub mod http;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod local;
+#[cfg(target_arch = "wasm32")]
+pub mod local_node;
+#[cfg(any(target_arch = "wasm32", test))]
+pub mod local_web;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub use http::*;
 #[cfg(not(target_arch = "wasm32"))]
 pub use local::*;
+#[cfg(target_arch = "wasm32")]
+pub use local_node::*;
+#[cfg(target_arch = "wasm32")]
+pub use local_web::*;
 
 pub type Params = LinkedList<String>;
 pub type Reader = Box<dyn AsyncRead + Send + Unpin>;

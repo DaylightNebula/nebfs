@@ -168,7 +168,6 @@ impl From<String> for VirtualFile {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl TryFrom<&std::path::Path> for VirtualFile {
     type Error = anyhow::Error;
 

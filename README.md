@@ -16,6 +16,7 @@ needs a recent stable toolchain.
 cd nebfs
 cargo build
 cargo test
+wasm-pack test --node -- --test node   # Node backend, needs wasm-pack and Node
 ```
 
 Runnable examples are in [`nebfs/examples/`](nebfs/examples):
@@ -40,6 +41,7 @@ A virtual path has the form `backend[:arg:arg...]://path`:
 |---|---|---|
 | `local://./notes/todo.txt` | `local` | `notes/todo.txt` relative to the current directory |
 | `local://../shared/a.txt` | `local` | `../shared/a.txt` relative to the current directory |
+| `/tmp/a.txt` or `local:///tmp/a.txt` | `local` | `/tmp/a.txt`, absolute paths stay absolute |
 | `https://example.com/dir/file.txt` | `https` | `https://example.com/dir/file.txt` |
 | `notes/todo.txt` | `local` | Paths without a backend fall back to `local` |
 
@@ -50,7 +52,14 @@ A virtual path has the form `backend[:arg:arg...]://path`:
 | Backend | Type | Registered automatically | Read | Write | List | Stream |
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | Local disk (tokio) | `LocalFileBackend` | yes, as `local` | yes | yes | yes | read and write |
-| HTTP(S) (reqwest) | `HttpBackend` | no | yes | no | no | read only |
+| Local disk (`wasm32` in Node) | `NodeFileBackend` | yes, as `local` | yes | yes | yes | read and write |
+| Page origin (`wasm32` in browsers) | `WebFileBackend` | yes, as `local` | yes | no | no | read only |
+| HTTP(S) (reqwest) | `HttpBackend` | yes, as `http` and `https` | yes | no | no | read only |
+
+On `wasm32` the `local` backend is picked when the backends are first used: the real file system in
+Node, or a read-only backend that fetches from the origin of the current page in browsers.  See
+[Local backend on wasm](#local-backend-on-wasm).  HTTP requests use `fetch`, so in browsers other
+origins need to allow them through CORS.
 
 Each backend reports what it supports through `capabilities()`, which returns `BackendCapabilities`
 flags: `READABLE`, `WRITABLE`, `INDEXABLE` and `STREAMABLE`.  Operations a backend doesn't support
@@ -71,10 +80,33 @@ The `VirtualFileBackend` operations are:
 | `read_stream` | `READABLE`, `STREAMABLE` | `AsyncRead` over the file |
 | `write_stream` | `WRITABLE`, `STREAMABLE` | `AsyncWrite` into the file, complete once `shutdown()` is awaited |
 
+### Local backend on wasm
+
+The backend's type depends on the runtime, so code shared between them should use the `File` methods
+on `VirtualFile`, or `NebFs::use_backend_box`, instead of naming a backend type.
+
+In Node:
+
+- Needs Node 20.16 or newer, or 22.3 or newer on the 22 release line.
+- Relative paths start at the working directory of the Node process.
+
+In browsers:
+
+- Relative paths start at the directory of the page, and absolute paths at the root of its origin.
+  On `http://localhost:8080/game/`, `local://./dir/file.txt` fetches
+  `http://localhost:8080/game/dir/file.txt`, and `/dir/file.txt` fetches
+  `http://localhost:8080/dir/file.txt`.
+- The last part of the page's path is dropped if it contains a dot, such as `index.html`.  Otherwise
+  it counts as a directory, so `/game` and `/game/` work the same.
+- It is only registered when the page was loaded over `http` or `https`.
+- Servers that answer missing files with a fallback page, as many single-page app servers do, make
+  every path look like an existing file.
+- It can't be used as the cache folder of a `CachedFile`, since that needs writing.
+
 ### HTTP backend notes
 
 - The name an `HttpBackend` is registered under is also its URL scheme, so register it as `"https"`
-  (or `"http"`).
+  (or `"http"`).  Registering a name that is already in use replaces the existing backend.
 - `metadata` uses a `HEAD` request.  Every URL that answers is reported as a file, and size and
   modified time are `None` when the server leaves out `Content-Length` or `Last-Modified`.
 - Range reads send a `Range` header.  Servers that ignore it still work: the range is cut out of the
@@ -154,8 +186,8 @@ reader
 
 ### HTTP
 
-Only the local backend is registered automatically.  Register an `HttpBackend` before using it,
-optionally with headers sent on every request:
+The `http` and `https` backends are registered automatically.  To send headers with every request,
+register your own `HttpBackend`, which replaces the default one:
 
 ```rust
 use nebfs::{HttpBackend, NebFs, Params, VirtualFile, VirtualFileBackend};
@@ -163,7 +195,7 @@ use nebfs::header::{HeaderMap, HeaderValue, USER_AGENT};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // register an https backend, its name doubles as the URL scheme
+    // replace the default https backend, its name doubles as the URL scheme
     let mut headers = HeaderMap::new();
     headers.insert(USER_AGENT, HeaderValue::from_static("my-app"));
     NebFs::register_backend(HttpBackend::new("https", headers)?)?;

@@ -6,16 +6,19 @@ use crate::{BackendCapabilities, FileMetadata, HttpBackend, Params, PathElement,
 
 /// Read-only stand-in for the local backend in browsers, reading files from the origin of the page.
 ///
-/// There is no disk or current directory in the browser, so absolute and relative paths both start
-/// at the root of the origin.  On `http://localhost:8080`, `local://./dir/file.txt` is fetched from
-/// `http://localhost:8080/dir/file.txt`.
+/// There is no disk in the browser, so absolute paths start at the root of the origin and relative
+/// paths start at the directory of the page.  On `http://localhost:8080/game/`,
+/// `local://./dir/file.txt` is fetched from `http://localhost:8080/game/dir/file.txt`, and
+/// `local:///dir/file.txt` from `http://localhost:8080/dir/file.txt`.
 ///
 /// Fields:
 /// * http: Backend that performs the requests, using the scheme of the page.
 /// * host: Host and optional port of the page, such as `localhost:8080`.
+/// * base: Directory of the page that relative paths start at, already escaped for use in URLs.
 pub struct WebFileBackend {
     http: HttpBackend,
-    host: String
+    host: String,
+    base: Vec<PathElement>
 }
 
 impl WebFileBackend {
@@ -27,11 +30,14 @@ impl WebFileBackend {
             .as_string()
             .ok_or_else(|| anyhow::anyhow!("Location property {key} is not a string"));
 
-        Self::from_location(&read_string("protocol")?, &read_string("host")?)
+        Self::from_location(&read_string("protocol")?, &read_string("host")?, &read_string("pathname")?)
     }
 
-    /// Creates a backend from a location's `protocol`, such as `https:`, and `host`.
-    fn from_location(protocol: &str, host: &str) -> anyhow::Result<Self> {
+    /// Creates a backend from a location's `protocol`, such as `https:`, `host` and `pathname`.
+    ///
+    /// The last part of `pathname` is dropped if it looks like a file, such as `index.html`.  Any
+    /// other name counts as a directory, even without a trailing slash.
+    fn from_location(protocol: &str, host: &str, pathname: &str) -> anyhow::Result<Self> {
         let scheme = match protocol {
             "http:" => "http",
             "https:" => "https",
@@ -39,12 +45,32 @@ impl WebFileBackend {
         };
         anyhow::ensure!(!host.is_empty(), "Page location has no host");
 
-        Ok(Self { http: HttpBackend::new(scheme, Default::default())?, host: host.to_string() })
+        // drop the file name of the page, keeping only its directory
+        let directory = match pathname.rsplit_once('/') {
+            Some((directory, name)) if name.contains('.') => directory,
+            _ => pathname
+        };
+        let base = directory
+            .split('/')
+            .filter(|name| !name.is_empty())
+            .map(|name| PathElement::Path(name.to_string()))
+            .collect();
+
+        Ok(Self { http: HttpBackend::new(scheme, Default::default())?, host: host.to_string(), base })
     }
 
     /// Rewrites a local path into the equivalent path on the page's origin.
     fn to_http(&self, v_file: &VirtualFile) -> VirtualFile {
         let mut elements = LinkedList::from([PathElement::Path(self.host.clone())]);
+
+        // relative paths start at the directory of the page, absolute ones at the origin
+        let first = v_file
+            .path_elements()
+            .front();
+        let is_absolute = matches!(first, Some(PathElement::Path(name)) if name.is_empty() || name.starts_with('/'));
+        if !is_absolute { elements.extend(self.base.iter().cloned()); }
+
+        // add the path itself
         for elem in v_file.path_elements() {
             match elem {
                 // skip empty elements, such as the one that marks an absolute path
@@ -177,8 +203,8 @@ mod tests {
     use crate::{Params, VirtualFile, VirtualFileBackend};
 
     #[test]
-    fn to_http_starts_at_the_origin() -> anyhow::Result<()> {
-        let backend = WebFileBackend::from_location("https:", "example.com:8080")?;
+    fn to_http_starts_at_the_origin_for_pages_at_the_root() -> anyhow::Result<()> {
+        let backend = WebFileBackend::from_location("https:", "example.com:8080", "/")?;
         for path in ["local://dir/file.txt", "local:///dir/file.txt", "/dir/file.txt", "dir/file.txt"] {
             let expected: VirtualFile = "https://example.com:8080/dir/file.txt".into();
             assert_eq!(backend.to_http(&path.into()), expected, "{path}");
@@ -187,17 +213,40 @@ mod tests {
     }
 
     #[test]
+    fn to_http_starts_relative_paths_at_the_page() -> anyhow::Result<()> {
+        let cases = [
+            ("/", "https://example.com/a.png"),
+            ("/index.html", "https://example.com/a.png"),
+            ("/game", "https://example.com/game/a.png"),
+            ("/game/", "https://example.com/game/a.png"),
+            ("/game/index.html", "https://example.com/game/a.png"),
+            ("/v1.2/", "https://example.com/v1.2/a.png"),
+            ("/my%20game/", "https://example.com/my%20game/a.png")
+        ];
+        for (pathname, expected) in cases {
+            let backend = WebFileBackend::from_location("https:", "example.com", pathname)?;
+            assert_eq!(backend.to_http(&"a.png".into()), expected.into(), "{pathname}");
+
+            // absolute paths ignore where the page is
+            let absolute: VirtualFile = "https://example.com/a.png".into();
+            assert_eq!(backend.to_http(&"/a.png".into()), absolute, "{pathname}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn from_location_rejects_pages_without_an_http_origin() {
-        assert!(WebFileBackend::from_location("file:", "").is_err());
-        assert!(WebFileBackend::from_location("blob:", "example.com").is_err());
-        assert!(WebFileBackend::from_location("http:", "").is_err());
+        assert!(WebFileBackend::from_location("file:", "", "/").is_err());
+        assert!(WebFileBackend::from_location("blob:", "example.com", "/").is_err());
+        assert!(WebFileBackend::from_location("http:", "", "/").is_err());
     }
 
     /// Reads files through a real server, checking the path that is actually requested.
     #[tokio::test]
     async fn read_requests_resolved_and_escaped_paths() -> anyhow::Result<()> {
         let cases = [
-            ("local://./dir/file.txt", "/dir/file.txt"),
+            ("local://./dir/file.txt", "/my%20game/dir/file.txt"),
+            ("../file.txt", "/file.txt"),
             ("../../dir/../file.txt", "/file.txt"),
             ("/a #1?100%.txt", "/a%20%231%3F100%25.txt")
         ];
@@ -218,7 +267,7 @@ mod tests {
             Ok(())
         });
 
-        let backend = WebFileBackend::from_location("http:", &host)?;
+        let backend = WebFileBackend::from_location("http:", &host, "/my%20game/index.html")?;
         for (path, expected) in cases {
             let requested = backend
                 .read_string(&Params::new(), &path.into(), None)
